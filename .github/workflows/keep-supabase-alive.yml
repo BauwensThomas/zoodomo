@@ -5,10 +5,20 @@ name: Keep Supabase alive
 # pour éviter la pause. NE PAS DÉSACTIVER tant que le projet reste sur ce plan (voir
 # docs/TODO.md/DECISIONS.md), sous peine de devoir réactiver la base manuellement depuis le
 # dashboard Supabase après une pause.
+#
+# GitHub désactive les workflows planifiés d'un dépôt public après 60 jours sans activité (les
+# exécutions ne comptent pas), arrivé le 2026-12-14. La dernière étape réactive donc ce workflow
+# et la sauvegarde à chaque passage pour repousser l'échéance, sans faux commits. GitHub ne
+# garantit pas cette méthode : si l'e-mail de désactivation revient, réactiver avec
+# `gh workflow enable <fichier>` ou depuis l'onglet Actions.
 on:
   schedule:
     - cron: "0 6 */3 * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
 
 jobs:
   ping:
@@ -26,3 +36,12 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      - name: Keep scheduled workflows enabled
+        # Même si le ping échoue : sinon une panne prolongée finirait par tout désactiver.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in keep-supabase-alive.yml backup-supabase.yml; do
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+          done
